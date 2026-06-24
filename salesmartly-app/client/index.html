@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SaleSmartly API Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Config Panel -->
+    <div id="config-panel" class="config-panel">
+      <h1>SaleSmartly API Dashboard</h1>
+      <p class="subtitle">请输入你的 API Token 和 Project ID 来连接</p>
+      <div class="form-group">
+        <label for="token">API Token</label>
+        <input type="password" id="token" placeholder="从 项目设置 -> 企业开发设置 -> API Token 获取">
+      </div>
+      <div class="form-group">
+        <label for="project-id">Project ID</label>
+        <input type="text" id="project-id" placeholder="项目ID（左下角显示）">
+      </div>
+      <button id="btn-connect" class="btn btn-primary" onclick="connect()">连接</button>
+      <div id="connect-error" class="error hidden"></div>
+    </div>
+
+    <!-- Main Dashboard (hidden until connected) -->
+    <div id="dashboard" class="hidden">
+      <!-- Sidebar -->
+      <nav class="sidebar">
+        <div class="sidebar-header">
+          <h2>SaleSmartly</h2>
+          <span id="project-display" class="badge"></span>
+        </div>
+        <ul class="nav-list">
+          <li class="nav-item active" data-tab="channels" onclick="switchTab('channels')">
+            <span class="nav-icon">🌐</span> 支持平台
+          </li>
+          <li class="nav-item" data-tab="whatsapp" onclick="switchTab('whatsapp')">
+            <span class="nav-icon">📲</span> WhatsApp 设备
+          </li>
+          <li class="nav-item" data-tab="whatsapp-api" onclick="switchTab('whatsapp-api')">
+            <span class="nav-icon">📱</span> WhatsApp API
+          </li>
+          <li class="nav-item" data-tab="messenger" onclick="switchTab('messenger')">
+            <span class="nav-icon">💬</span> Messenger
+          </li>
+          <li class="nav-item" data-tab="contacts" onclick="switchTab('contacts')">
+            <span class="nav-icon">👥</span> 客户管理
+          </li>
+          <li class="nav-item" data-tab="sessions" onclick="switchTab('sessions')">
+            <span class="nav-icon">💭</span> 会话管理
+          </li>
+          <li class="nav-item" data-tab="members" onclick="switchTab('members')">
+            <span class="nav-icon">👤</span> 团队成员
+          </li>
+        </ul>
+        <div class="sidebar-footer">
+          <button class="btn btn-sm" onclick="disconnect()">断开连接</button>
+        </div>
+      </nav>
+
+      <!-- Content Area -->
+      <main class="content">
+        <!-- Channels Tab -->
+        <div id="tab-channels" class="tab-content active">
+          <h2>SaleSmartly 支持的平台</h2>
+          <p class="info-text">以下是 SaleSmartly 系统支持的所有社媒渠道：</p>
+          <div id="channel-grid" class="channel-grid"></div>
+        </div>
+
+        <!-- WhatsApp App Tab -->
+        <div id="tab-whatsapp" class="tab-content hidden">
+          <h2>WhatsApp App 设备管理</h2>
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="loadWhatsAppDevices()">刷新列表</button>
+            <button class="btn btn-success" onclick="showAddDeviceDialog()">新增设备</button>
+          </div>
+          <div id="whatsapp-devices" class="table-container">
+            <p class="placeholder">点击"刷新列表"加载设备...</p>
+          </div>
+          <!-- QR Code Modal -->
+          <div id="qr-modal" class="modal hidden">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h3>扫码登录 WhatsApp</h3>
+                <button class="btn-close" onclick="closeQRModal()">&times;</button>
+              </div>
+              <div class="modal-body" id="qr-body">
+                <p>正在获取二维码...</p>
+              </div>
+            </div>
+          </div>
+          <!-- Add Device Modal -->
+          <div id="add-device-modal" class="modal hidden">
+            <div class="modal-content">
+              <div class="modal-header">
+                <h3>新增 WhatsApp App 设备</h3>
+                <button class="btn-close" onclick="closeAddDeviceModal()">&times;</button>
+              </div>
+              <div class="modal-body">
+                <div class="form-group">
+                  <label>选择国家/地区</label>
+                  <select id="device-country">
+                    <option value="hk">香港 (HK)</option>
+                    <option value="us">美国 (US)</option>
+                    <option value="sg">新加坡 (SG)</option>
+                    <option value="jp">日本 (JP)</option>
+                    <option value="gb">英国 (GB)</option>
+                    <option value="de">德国 (DE)</option>
+                    <option value="au">澳大利亚 (AU)</option>
+                    <option value="br">巴西 (BR)</option>
+                    <option value="ca">加拿大 (CA)</option>
+                    <option value="fr">法国 (FR)</option>
+                    <option value="in">印度 (IN)</option>
+                    <option value="id">印尼 (ID)</option>
+                    <option value="kr">韩国 (KR)</option>
+                    <option value="my">马来西亚 (MY)</option>
+                    <option value="th">泰国 (TH)</option>
+                    <option value="vn">越南 (VN)</option>
+                    <option value="tw">台湾 (TW)</option>
+                    <option value="ae">阿联酋 (AE)</option>
+                    <option value="eg">埃及 (EG)</option>
+                    <option value="es">西班牙 (ES)</option>
+                    <option value="it">意大利 (IT)</option>
+                    <option value="nl">荷兰 (NL)</option>
+                    <option value="pe">秘鲁 (PE)</option>
+                    <option value="ph">菲律宾 (PH)</option>
+                    <option value="se">瑞典 (SE)</option>
+                    <option value="za">南非 (ZA)</option>
+                  </select>
+                </div>
+                <button class="btn btn-primary" onclick="addWhatsAppDevice()">确认新增</button>
+                <div id="add-device-result" class="hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- WhatsApp API Tab -->
+        <div id="tab-whatsapp-api" class="tab-content hidden">
+          <h2>WhatsApp Business API 列表</h2>
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="loadWhatsAppApiList()">刷新列表</button>
+          </div>
+          <div id="whatsapp-api-list" class="table-container">
+            <p class="placeholder">点击"刷新列表"加载...</p>
+          </div>
+        </div>
+
+        <!-- Messenger Tab -->
+        <div id="tab-messenger" class="tab-content hidden">
+          <h2>Messenger 列表</h2>
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="loadMessengerList()">刷新列表</button>
+          </div>
+          <div id="messenger-list" class="table-container">
+            <p class="placeholder">点击"刷新列表"加载...</p>
+          </div>
+        </div>
+
+        <!-- Contacts Tab -->
+        <div id="tab-contacts" class="tab-content hidden">
+          <h2>客户列表</h2>
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="loadContacts()">刷新列表</button>
+          </div>
+          <div id="contacts-list" class="table-container">
+            <p class="placeholder">点击"刷新列表"加载客户...</p>
+          </div>
+        </div>
+
+        <!-- Sessions Tab -->
+        <div id="tab-sessions" class="tab-content hidden">
+          <h2>会话管理</h2>
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="loadSessions()">刷新列表</button>
+          </div>
+          <div id="sessions-container" class="sessions-layout">
+            <div id="session-list" class="session-list">
+              <p class="placeholder">点击"刷新列表"加载会话...</p>
+            </div>
+            <div id="chat-area" class="chat-area hidden">
+              <div class="chat-header" id="chat-header"></div>
+              <div class="chat-messages" id="chat-messages"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Members Tab -->
+        <div id="tab-members" class="tab-content hidden">
+          <h2>团队成员</h2>
+          <div class="toolbar">
+            <button class="btn btn-primary" onclick="loadMembers()">刷新列表</button>
+          </div>
+          <div id="members-list" class="table-container">
+            <p class="placeholder">点击"刷新列表"加载成员...</p>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
