@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WhatsApp Bridge - 扫码登录</title>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+    .container { background: white; border-radius: 16px; padding: 40px; box-shadow: 0 2px 20px rgba(0,0,0,0.08); max-width: 500px; width: 90%; text-align: center; }
+    .logo { font-size: 48px; margin-bottom: 16px; }
+    h1 { font-size: 24px; color: #1a1a1a; margin-bottom: 8px; }
+    .subtitle { color: #666; margin-bottom: 32px; font-size: 14px; }
+    .status { padding: 12px 24px; border-radius: 8px; margin-bottom: 24px; font-size: 14px; }
+    .status.disconnected { background: #fff3e0; color: #e65100; }
+    .status.connecting { background: #e3f2fd; color: #1565c0; }
+    .status.connected { background: #e8f5e9; color: #2e7d32; }
+    #qr-canvas { margin: 24px auto; display: none; }
+    .btn { padding: 14px 32px; border: none; border-radius: 10px; font-size: 16px; cursor: pointer; transition: all 0.2s; font-weight: 500; }
+    .btn-primary { background: #25d366; color: white; }
+    .btn-primary:hover { background: #1da851; }
+    .btn-danger { background: #ef5350; color: white; margin-top: 12px; }
+    .btn-danger:hover { background: #c62828; }
+    .btn:disabled { background: #ccc; cursor: not-allowed; }
+    .user-info { background: #f5f5f5; border-radius: 12px; padding: 20px; margin: 20px 0; text-align: left; }
+    .user-info h3 { color: #25d366; margin-bottom: 8px; }
+    .user-info p { color: #666; font-size: 14px; margin: 4px 0; }
+    .instructions { text-align: left; background: #f8f9fa; border-radius: 12px; padding: 20px; margin-top: 24px; }
+    .instructions h3 { font-size: 16px; margin-bottom: 12px; color: #333; }
+    .instructions ol { padding-left: 20px; }
+    .instructions li { margin: 8px 0; color: #555; font-size: 14px; line-height: 1.6; }
+    .chatwoot-link { display: inline-block; margin-top: 16px; padding: 10px 20px; background: #1f93ff; color: white; text-decoration: none; border-radius: 8px; font-size: 14px; }
+    .chatwoot-link:hover { background: #0070e0; }
+    .divider { height: 1px; background: #eee; margin: 24px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="logo">📱</div>
+    <h1>WhatsApp 个人号接入</h1>
+    <p class="subtitle">扫码登录你的 WhatsApp，在 Chatwoot 统一管理聊天</p>
+    
+    <div id="status" class="status disconnected">未连接</div>
+    
+    <canvas id="qr-canvas"></canvas>
+    
+    <div id="user-info" class="user-info" style="display:none">
+      <h3>已连接</h3>
+      <p id="user-name"></p>
+      <p id="user-id"></p>
+    </div>
+    
+    <button id="connect-btn" class="btn btn-primary" onclick="startConnect()">
+      开始连接 WhatsApp
+    </button>
+    
+    <button id="disconnect-btn" class="btn btn-danger" style="display:none" onclick="disconnect()">
+      断开连接
+    </button>
+
+    <div id="chatwoot-section" style="display:none">
+      <div class="divider"></div>
+      <p style="color:#666; font-size:14px;">连接成功！WhatsApp 收到的消息会自动转发到 Chatwoot</p>
+      <a id="chatwoot-link" class="chatwoot-link" href="/chatwoot" target="_blank">
+        打开 Chatwoot 客服工作台 →
+      </a>
+    </div>
+    
+    <div class="instructions">
+      <h3>使用说明</h3>
+      <ol>
+        <li>点击「开始连接」按钮</li>
+        <li>打开手机上的 WhatsApp → 设置 → 已关联的设备 → 关联设备</li>
+        <li>扫描屏幕上显示的二维码</li>
+        <li>连接成功后，所有 WhatsApp 消息会自动出现在 Chatwoot 中</li>
+        <li>销售人员在 Chatwoot 中回复，消息会自动发送到对方的 WhatsApp</li>
+      </ol>
+    </div>
+  </div>
+
+  <script>
+    const socket = io();
+    const CHATWOOT_URL = window.location.hostname === 'localhost' 
+      ? 'http://localhost:3000' 
+      : window.location.origin.replace(':4000', ':3000');
+    
+    document.getElementById('chatwoot-link').href = CHATWOOT_URL + '/app/accounts/2/dashboard';
+
+    // Check initial status
+    fetch('/api/status')
+      .then(r => r.json())
+      .then(data => {
+        if (data.connected) {
+          showConnected(data.user);
+        }
+      });
+
+    // Socket events
+    socket.on('qr', (qr) => {
+      const canvas = document.getElementById('qr-canvas');
+      canvas.style.display = 'block';
+      QRCode.toCanvas(canvas, qr, { width: 280, margin: 2 }, (err) => {
+        if (err) console.error('QR Error:', err);
+      });
+      updateStatus('connecting', '请用 WhatsApp 扫描下方二维码...');
+    });
+
+    socket.on('status', (data) => {
+      if (data.connected) {
+        showConnected(data.user);
+      } else {
+        showDisconnected(data.reason);
+      }
+    });
+
+    function startConnect() {
+      document.getElementById('connect-btn').disabled = true;
+      document.getElementById('connect-btn').textContent = '正在连接...';
+      updateStatus('connecting', '正在初始化，请稍候...');
+      
+      fetch('/api/connect', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+          if (!data.success) {
+            updateStatus('disconnected', '连接失败: ' + data.error);
+            document.getElementById('connect-btn').disabled = false;
+            document.getElementById('connect-btn').textContent = '开始连接 WhatsApp';
+          }
+        })
+        .catch(err => {
+          updateStatus('disconnected', '连接失败: ' + err.message);
+          document.getElementById('connect-btn').disabled = false;
+          document.getElementById('connect-btn').textContent = '开始连接 WhatsApp';
+        });
+    }
+
+    function disconnect() {
+      fetch('/api/disconnect', { method: 'POST' })
+        .then(r => r.json())
+        .then(() => showDisconnected('Manual disconnect'));
+    }
+
+    function showConnected(user) {
+      document.getElementById('qr-canvas').style.display = 'none';
+      document.getElementById('connect-btn').style.display = 'none';
+      document.getElementById('disconnect-btn').style.display = 'inline-block';
+      document.getElementById('user-info').style.display = 'block';
+      document.getElementById('chatwoot-section').style.display = 'block';
+      document.getElementById('user-name').textContent = '名称: ' + (user?.name || 'Unknown');
+      document.getElementById('user-id').textContent = '号码: ' + (user?.id?.split(':')[0] || 'Unknown');
+      updateStatus('connected', 'WhatsApp 已连接');
+    }
+
+    function showDisconnected(reason) {
+      document.getElementById('qr-canvas').style.display = 'none';
+      document.getElementById('connect-btn').style.display = 'inline-block';
+      document.getElementById('connect-btn').disabled = false;
+      document.getElementById('connect-btn').textContent = '开始连接 WhatsApp';
+      document.getElementById('disconnect-btn').style.display = 'none';
+      document.getElementById('user-info').style.display = 'none';
+      document.getElementById('chatwoot-section').style.display = 'none';
+      updateStatus('disconnected', reason ? '已断开: ' + reason : '未连接');
+    }
+
+    function updateStatus(type, text) {
+      const el = document.getElementById('status');
+      el.className = 'status ' + type;
+      el.textContent = text;
+    }
+  </script>
+</body>
+</html>
